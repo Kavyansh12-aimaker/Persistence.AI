@@ -64,12 +64,39 @@ export const getHabitAnalysis = async (habits: Habit[]): Promise<string> => {
     return response.text || "Keep pushing. Persistence is the only path to mastery.";
   } catch (error: any) {
     console.error("AI Analysis failed after retries:", error);
-    
-    // Check for specific exhausted message to provide clearer feedback
     if (error?.message?.includes("RESOURCE_EXHAUSTED") || error?.status === 429) {
       return "You're moving fast. Focus on your actions while the coach recalibrates. Persistence is proven through practice, not just analysis.";
     }
-    
     return "Consistency is the key. Don't break the chain. Every small action builds the foundation of greatness.";
+  }
+};
+
+export const generateSecurityEmail = async (email: string, code: string): Promise<string> => {
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  const model = 'gemini-3-flash-preview';
+
+  const prompt = `
+    Generate a highly professional, terminal-themed security recovery email for a system called "Persistence".
+    The recipient is: ${email}
+    The verification code is: ${code}
+    
+    The email should include:
+    1. A clear subject line (e.g., PERSISTENCE // SECURITY RECOVERY PROTOCOL).
+    2. A formal warning about security.
+    3. The 6-digit code clearly displayed.
+    4. A closing statement about discipline and persistence.
+    
+    Tone: Cyberpunk, Monospaced, Urgent, Professional.
+    Format as a plain text email.
+  `;
+
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: prompt,
+    });
+    return response.text || `Subject: Security Recovery\n\nCode: ${code}\n\nPersistence is the path.`;
+  } catch (error) {
+    return `Subject: SECURITY OVERRIDE\n\nVerification Code: ${code}\n\nPlease enter this into the terminal to regain access.`;
   }
 };

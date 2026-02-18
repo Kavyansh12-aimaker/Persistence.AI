@@ -1,16 +1,16 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Habit, Frequency, ViewType } from './types';
+import { Habit, Frequency, ViewType, User } from './types';
 import { calculateStreaks, getTodayStr, calculateGrowth } from './utils/streakUtils';
 import { GrowthLineChart, HabitPerformanceBar } from './components/Charts';
 import { GoogleDocsExport } from './components/GoogleDocsExport';
 import { getHabitAnalysis } from './services/geminiService';
+import { AuthPage } from './components/AuthPage';
+import { getCurrentUser, logout } from './services/authService';
 
 const App: React.FC = () => {
-  const [habits, setHabits] = useState<Habit[]>(() => {
-    const saved = localStorage.getItem('persistence_habits');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [user, setUser] = useState<User | null>(getCurrentUser());
+  const [habits, setHabits] = useState<Habit[]>([]);
   const [activeView, setActiveView] = useState<ViewType>('weekly');
   const [showAddModal, setShowAddModal] = useState(false);
   const [coachAnalysis, setCoachAnalysis] = useState<string>("Analyzing your data...");
@@ -19,9 +19,22 @@ const App: React.FC = () => {
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
 
+  // Load habits when user changes
   useEffect(() => {
-    localStorage.setItem('persistence_habits', JSON.stringify(habits));
-  }, [habits]);
+    if (user) {
+      const saved = localStorage.getItem(`persistence_habits_${user.id}`);
+      setHabits(saved ? JSON.parse(saved) : []);
+    } else {
+      setHabits([]);
+    }
+  }, [user]);
+
+  // Save habits when they change
+  useEffect(() => {
+    if (user && habits.length >= 0) {
+      localStorage.setItem(`persistence_habits_${user.id}`, JSON.stringify(habits));
+    }
+  }, [habits, user]);
 
   const refreshAnalysis = useCallback(async () => {
     if (habits.length === 0) {
@@ -34,10 +47,14 @@ const App: React.FC = () => {
     setIsAnalyzing(false);
   }, [habits]);
 
-  // Only run on initial mount to save API quota
   useEffect(() => {
-    refreshAnalysis();
-  }, []); // Removed [refreshAnalysis] to prevent frequent firing
+    if (user) refreshAnalysis();
+  }, [user]);
+
+  const handleLogout = () => {
+    logout();
+    setUser(null);
+  };
 
   const addHabit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,38 +98,100 @@ const App: React.FC = () => {
     }));
   };
 
-  const deleteHabit = (id: string) => {
-    if (confirm('Delete this record?')) {
+  const deleteIndividualHabit = (id: string) => {
+    if (confirm('Purge this specific discipline?')) {
       setHabits(habits.filter(h => h.id !== id));
     }
   };
 
+  const resetHabitTicks = (id: string) => {
+    if (confirm('Remove all completion ticks for this habit? (Streaks will reset)')) {
+      setHabits(prev => prev.map(h => {
+        if (h.id === id) {
+          return {
+            ...h,
+            completionLogs: [],
+            currentStreak: 0,
+            longestStreak: 0
+          };
+        }
+        return h;
+      }));
+    }
+  };
+
+  const deleteAllHabits = () => {
+    if (confirm('CRITICAL: Permanently remove ALL habits and progress from this account?')) {
+      setHabits([]);
+    }
+  };
+
+  // Tracking Window: Strictly from Registration Date to Today
   const trackingWindow = useMemo(() => {
-    return Array.from({ length: 10 }).map((_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (9 - i));
+    if (!user) return [];
+    
+    const start = new Date(user.createdAt);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date();
+    end.setHours(0, 0, 0, 0);
+
+    const diffTime = Math.abs(end.getTime() - start.getTime());
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    // We show at least 7 columns for aesthetic balance
+    const displayCount = Math.max(7, diffDays + 1);
+    
+    return Array.from({ length: displayCount }).map((_, i) => {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
       const dateStr = d.toISOString().split('T')[0];
       const dayLabel = d.toLocaleDateString('en-US', { weekday: 'narrow' });
       const dayNum = d.getDate();
       return { dateStr, dayLabel, dayNum };
-    });
-  }, []);
+    }).reverse(); // Most recent first for usability
+  }, [user]);
 
   const weekGrowth = useMemo(() => calculateGrowth(habits, 7), [habits]);
   const monthGrowth = useMemo(() => calculateGrowth(habits, 30), [habits]);
   const yearGrowth = useMemo(() => calculateGrowth(habits, 365), [habits]);
 
+  if (!user) {
+    return <AuthPage onAuthSuccess={setUser} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#050505] text-[#ededed] p-4 md:p-12 selection:bg-white selection:text-black">
       {/* Header */}
       <header className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-baseline gap-4 mb-20">
-        <div>
-          <h1 className="text-4xl font-black tracking-tighter text-white uppercase drop-shadow-[0_0_8px_rgba(255,255,255,0.2)]">
-            Persistence
-          </h1>
-          <p className="text-zinc-500 text-[10px] mt-1 font-bold tracking-[0.3em] uppercase">The Art of Discipline</p>
+        <div className="flex items-center gap-6">
+          <div>
+            <h1 className="text-4xl font-black tracking-tighter text-white uppercase drop-shadow-[0_0_8px_rgba(255,255,255,0.2)]">
+              Persistence
+            </h1>
+            <div className="flex items-center gap-4 mt-1">
+              <p className="text-zinc-500 text-[10px] font-bold tracking-[0.3em] uppercase">
+                U: {user.email.split('@')[0]}
+              </p>
+              <span className="w-1 h-1 bg-zinc-800 rounded-full" />
+              <p className="text-zinc-700 text-[10px] font-bold tracking-[0.3em] uppercase">
+                Active Since: {new Date(user.createdAt).toLocaleDateString()}
+              </p>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-10">
+        <div className="flex items-center gap-8">
+          <button 
+            onClick={deleteAllHabits}
+            className="text-[9px] font-bold uppercase tracking-widest text-zinc-800 hover:text-red-500 transition-all border-b border-transparent hover:border-red-500 pb-1"
+          >
+            Delete All
+          </button>
+          <button 
+            onClick={handleLogout}
+            className="text-[9px] font-bold uppercase tracking-widest text-zinc-700 hover:text-white transition-all border-b border-transparent hover:border-white pb-1"
+          >
+            Logout
+          </button>
           <GoogleDocsExport habits={habits} />
           <button 
             onClick={() => setShowAddModal(true)}
@@ -128,7 +207,7 @@ const App: React.FC = () => {
         {/* Habit List */}
         <div className="lg:col-span-7 space-y-16">
           <div className="flex items-center justify-between border-b border-zinc-900 pb-6 px-2">
-            <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-600">Disciplines</h2>
+            <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-600">Current Disciplines</h2>
             <div className="flex gap-8">
               {(['weekly', 'monthly', 'yearly'] as ViewType[]).map((view) => (
                 <button
@@ -145,7 +224,7 @@ const App: React.FC = () => {
           <div className="space-y-12">
             {habits.length === 0 ? (
               <div className="py-24 border border-zinc-900 rounded-[40px] text-center border-dashed">
-                <p className="text-zinc-700 text-[10px] font-bold uppercase tracking-[0.3em]">Awaiting first command.</p>
+                <p className="text-zinc-700 text-[10px] font-bold uppercase tracking-[0.3em]">System idle. Define a discipline to begin tracking growth.</p>
               </div>
             ) : (
               habits.map(habit => (
@@ -164,16 +243,24 @@ const App: React.FC = () => {
                         </span>
                       </div>
                     </div>
-                    <button 
-                      onClick={() => deleteHabit(habit.id)}
-                      className="opacity-0 group-hover:opacity-100 text-zinc-800 hover:text-white transition-all text-[9px] uppercase font-bold tracking-widest"
-                    >
-                      Delete
-                    </button>
+                    <div className="flex gap-4 opacity-0 group-hover:opacity-100 transition-all">
+                      <button 
+                        onClick={() => resetHabitTicks(habit.id)}
+                        className="text-zinc-800 hover:text-white transition-all text-[9px] uppercase font-bold tracking-widest px-2"
+                      >
+                        Reset
+                      </button>
+                      <button 
+                        onClick={() => deleteIndividualHabit(habit.id)}
+                        className="text-zinc-800 hover:text-red-500 transition-all text-[9px] uppercase font-bold tracking-widest px-2"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Rounded Minimal Horizontal Tracking */}
-                  <div className="flex items-center gap-4 overflow-x-auto scrollbar-hide px-4 pb-2">
+                  {/* Horizontal Tracking Window */}
+                  <div className="flex items-center gap-4 overflow-x-auto scrollbar-hide px-4 pb-2 flex-row-reverse justify-end">
                     {trackingWindow.map(({ dateStr, dayLabel, dayNum }) => {
                       const isToday = dateStr === getTodayStr();
                       const completed = habit.completionLogs.includes(dateStr);
@@ -213,7 +300,7 @@ const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Analytics - Right Side */}
+        {/* Analytics Section */}
         <div className="lg:col-span-5 space-y-24">
           {/* Insights */}
           <section className="space-y-8 bg-zinc-950 p-10 rounded-[40px] border border-zinc-900 shadow-2xl relative group">
@@ -224,61 +311,57 @@ const App: React.FC = () => {
                   disabled={isAnalyzing}
                   className="text-[9px] font-bold uppercase tracking-widest text-zinc-800 hover:text-white transition-colors"
                 >
-                  {isAnalyzing ? "Recalibrating..." : "Refresh"}
+                  {isAnalyzing ? "Processing..." : "Sync"}
                 </button>
              </div>
              <div className="relative">
                 <p className="text-lg font-medium leading-relaxed text-zinc-200 italic tracking-tight">
-                  {isAnalyzing ? "Analyzing performance patterns..." : `"${coachAnalysis}"`}
+                  {isAnalyzing ? "Recalibrating growth vectors..." : `"${coachAnalysis}"`}
                 </p>
              </div>
           </section>
 
-          {/* Growth Stats */}
+          {/* Performance Matrix - Fixed Alignment */}
           <section className="space-y-8">
-             <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 border-b border-zinc-900 pb-4 px-2">Growth Matrix</h2>
-             <div className="grid grid-cols-3 gap-8 px-2">
-               <div className="bg-[#0a0a0a] p-6 rounded-[24px] border border-zinc-900 group hover:border-zinc-600 transition-all">
-                  <span className="block text-[9px] font-bold text-zinc-700 uppercase tracking-[0.2em] mb-2">Week</span>
-                  <span className="text-2xl font-black text-white tracking-tighter group-hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.3)] transition-all">
-                    {weekGrowth > 0 ? '+' : ''}{weekGrowth}%
-                  </span>
-               </div>
-               <div className="bg-[#0a0a0a] p-6 rounded-[24px] border border-zinc-900 group hover:border-zinc-600 transition-all">
-                  <span className="block text-[9px] font-bold text-zinc-700 uppercase tracking-[0.2em] mb-2">Month</span>
-                  <span className="text-2xl font-black text-white tracking-tighter group-hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.3)] transition-all">
-                    {monthGrowth > 0 ? '+' : ''}{monthGrowth}%
-                  </span>
-               </div>
-               <div className="bg-[#0a0a0a] p-6 rounded-[24px] border border-zinc-900 group hover:border-zinc-600 transition-all">
-                  <span className="block text-[9px] font-bold text-zinc-700 uppercase tracking-[0.2em] mb-2">Year</span>
-                  <span className="text-2xl font-black text-white tracking-tighter group-hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.3)] transition-all">
-                    {yearGrowth > 0 ? '+' : ''}{yearGrowth}%
-                  </span>
-               </div>
+             <div className="flex items-center border-b border-zinc-900 pb-4 mb-4">
+                <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 px-2">Performance Matrix</h2>
+             </div>
+             <div className="grid grid-cols-3 gap-6">
+               {[
+                 { label: 'Week', value: weekGrowth },
+                 { label: 'Month', value: monthGrowth },
+                 { label: 'Year', value: yearGrowth }
+               ].map((item) => (
+                 <div key={item.label} className="bg-[#0a0a0a] py-6 px-4 rounded-[28px] border border-zinc-900 group hover:border-zinc-600 transition-all flex flex-col items-center justify-center text-center">
+                    <span className="block text-[8px] font-black text-zinc-700 uppercase tracking-[0.3em] mb-2">{item.label}</span>
+                    <span className={`text-xl font-black tracking-tighter transition-all group-hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.3)] ${item.value >= 0 ? 'text-white' : 'text-red-500'}`}>
+                      {item.value > 0 ? '+' : ''}{item.value}%
+                    </span>
+                 </div>
+               ))}
              </div>
           </section>
 
-          {/* Visuals */}
+          {/* Charts */}
           <section className="space-y-20">
             <div className="bg-zinc-950/50 p-8 rounded-[48px] border border-zinc-900">
-              <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 mb-10 px-2">Performance Flow</h2>
+              <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 mb-10 px-2">Intensity Flow</h2>
               <GrowthLineChart habits={habits} />
             </div>
             <div className="bg-zinc-950/50 p-8 rounded-[48px] border border-zinc-900">
-              <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 mb-10 px-2">Dominance</h2>
+              <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 mb-10 px-2">Contribution</h2>
               <HabitPerformanceBar habits={habits} />
             </div>
           </section>
         </div>
       </main>
 
-      {/* Modal */}
+      {/* Add Habit Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/98 backdrop-blur-3xl">
-          <div className="w-full max-lg p-12 bg-zinc-950 border border-zinc-800 rounded-[64px] shadow-[0_0_100px_rgba(255,255,255,0.05)]">
+          <div className="w-full max-w-lg p-12 bg-zinc-950 border border-zinc-800 rounded-[64px] shadow-[0_0_100px_rgba(255,255,255,0.05)]">
             <div className="flex justify-between items-center mb-16 px-2">
-              <h2 className="text-[12px] font-bold uppercase tracking-[0.5em] text-white">New Discipline</h2>
+              <h2 className="text-[12px] font-bold uppercase tracking-[0.5em] text-white">Initialize Discipline</h2>
               <button onClick={() => setShowAddModal(false)} className="w-12 h-12 flex items-center justify-center text-zinc-600 hover:text-white transition-all bg-black rounded-full border border-zinc-800 hover:border-white">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -302,7 +385,7 @@ const App: React.FC = () => {
                 <textarea 
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="MISSION PARAMETERS"
+                  placeholder="CORE MISSION"
                   rows={2}
                   className="w-full bg-transparent border-b-2 border-zinc-900 py-4 text-base font-bold focus:border-white outline-none transition-all placeholder:text-zinc-900 uppercase tracking-widest resize-none text-zinc-200"
                 />
@@ -311,7 +394,7 @@ const App: React.FC = () => {
                 type="submit"
                 className="w-full py-6 white-gradient text-black font-black uppercase tracking-[0.5em] text-[12px] rounded-full shine-glow hover:shine-glow-intense transition-all transform hover:scale-[1.02] active:scale-95 shadow-xl"
               >
-                Initialize Discipline
+                Start Persistence
               </button>
             </form>
           </div>

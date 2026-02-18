@@ -4,6 +4,12 @@ export enum Frequency {
   WEEKLY = 'WEEKLY',
 }
 
+export interface User {
+  id: string;
+  email: string;
+  createdAt: string; // ISO Date string
+}
+
 export interface Habit {
   id: string;
   title: string;
