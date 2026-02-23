@@ -10,6 +10,12 @@ import { getCurrentUser, logout } from './services/authService';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(getCurrentUser());
+  const [hasFollowed, setHasFollowed] = useState<boolean>(() => {
+    return localStorage.getItem('persistence_followed_ig') === 'true';
+  });
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [followError, setFollowError] = useState<string | null>(null);
+  const [clickedFollowLink, setClickedFollowLink] = useState(false);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [activeView, setActiveView] = useState<ViewType>('weekly');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -54,6 +60,23 @@ const App: React.FC = () => {
   const handleLogout = () => {
     logout();
     setUser(null);
+  };
+
+  const handleFollowConfirm = () => {
+    if (!clickedFollowLink) {
+      setFollowError("Verification failed: Follow link not accessed.");
+      return;
+    }
+    
+    setIsVerifying(true);
+    setFollowError(null);
+    
+    // Simulate API verification delay
+    setTimeout(() => {
+      localStorage.setItem('persistence_followed_ig', 'true');
+      setHasFollowed(true);
+      setIsVerifying(false);
+    }, 2500);
   };
 
   const addHabit = (e: React.FormEvent) => {
@@ -157,6 +180,65 @@ const App: React.FC = () => {
 
   if (!user) {
     return <AuthPage onAuthSuccess={setUser} />;
+  }
+
+  if (!hasFollowed) {
+    return (
+      <div className="min-h-screen bg-[#050505] flex items-center justify-center p-6 relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+        <div className="w-full max-w-md space-y-12 text-center">
+          <div className="space-y-4">
+            <h1 className="text-5xl font-black tracking-tighter text-white uppercase drop-shadow-[0_0_12px_rgba(255,255,255,0.3)]">
+              Persistence
+            </h1>
+            <p className="text-zinc-600 text-[10px] font-bold tracking-[0.4em] uppercase">
+              Social Verification Required
+            </p>
+          </div>
+
+          <div className="bg-zinc-950 p-10 rounded-[48px] border border-zinc-900 shadow-2xl space-y-10">
+            <div className="space-y-4">
+              <p className="text-zinc-400 text-sm font-medium leading-relaxed">
+                To access the high-performance tracking terminal, you must join our discipline community on Instagram.
+              </p>
+            </div>
+
+            <div className="space-y-6">
+              <a 
+                href="https://instagram.com" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                onClick={() => setClickedFollowLink(true)}
+                className="block w-full py-5 border border-zinc-800 text-white font-bold uppercase tracking-[0.3em] text-[11px] rounded-full hover:bg-white hover:text-black transition-all transform hover:scale-[1.02] active:scale-95"
+              >
+                Follow on Instagram
+              </a>
+              
+              <button 
+                onClick={handleFollowConfirm}
+                disabled={isVerifying}
+                className="w-full py-5 white-gradient text-black font-black uppercase tracking-[0.5em] text-[11px] rounded-full shine-glow hover:shine-glow-intense transition-all transform hover:scale-[1.02] active:scale-95 disabled:opacity-50"
+              >
+                {isVerifying ? 'Verifying Follow...' : 'I have followed'}
+              </button>
+            </div>
+
+            {followError && (
+              <p className="text-red-500 text-[10px] font-bold uppercase tracking-widest animate-pulse">
+                {followError}
+              </p>
+            )}
+
+            <button 
+              onClick={handleLogout}
+              className="text-[9px] font-bold text-zinc-700 uppercase tracking-widest hover:text-white transition-colors"
+            >
+              Cancel & Logout
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
