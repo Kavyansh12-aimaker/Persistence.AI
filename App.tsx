@@ -1,12 +1,17 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Habit, Frequency, ViewType, User } from './types';
+import { Habit, Frequency, ViewType, User, AppSection } from './types';
 import { calculateStreaks, getTodayStr, calculateGrowth } from './utils/streakUtils';
 import { GrowthLineChart, HabitPerformanceBar } from './components/Charts';
 import { GoogleDocsExport } from './components/GoogleDocsExport';
 import { getHabitAnalysis } from './services/geminiService';
 import { AuthPage } from './components/AuthPage';
 import { getCurrentUser, logout } from './services/authService';
+import { Navigation } from './components/Navigation';
+import { GoalsPage } from './components/GoalsPage';
+import { TemplatesPage } from './components/TemplatesPage';
+import { GuidePage } from './components/GuidePage';
+import { Sparkles, LogOut, Trash2 } from 'lucide-react';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(getCurrentUser());
@@ -16,6 +21,7 @@ const App: React.FC = () => {
   const [isVerifying, setIsVerifying] = useState(false);
   const [followError, setFollowError] = useState<string | null>(null);
   const [clickedFollowLink, setClickedFollowLink] = useState(false);
+  const [activeSection, setActiveSection] = useState<AppSection>('disciplines');
   const [habits, setHabits] = useState<Habit[]>([]);
   const [activeView, setActiveView] = useState<ViewType>('weekly');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -77,6 +83,11 @@ const App: React.FC = () => {
       setHasFollowed(true);
       setIsVerifying(false);
     }, 2500);
+  };
+
+  const addHabitFromTemplate = (habit: Habit) => {
+    setHabits([...habits, habit]);
+    setActiveSection('disciplines');
   };
 
   const addHabit = (e: React.FormEvent) => {
@@ -244,198 +255,222 @@ const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#050505] text-[#ededed] p-4 md:p-12 selection:bg-white selection:text-black">
       {/* Header */}
-      <header className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-baseline gap-4 mb-20">
+      <header className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-8 mb-20">
         <div className="flex items-center gap-6">
-          <div>
+          <div className="relative">
             <h1 className="text-4xl font-black tracking-tighter text-white uppercase drop-shadow-[0_0_8px_rgba(255,255,255,0.2)]">
               Persistence
             </h1>
-            <div className="flex items-center gap-4 mt-1">
-              <p className="text-zinc-500 text-[10px] font-bold tracking-[0.3em] uppercase">
-                U: {user.email.split('@')[0]}
-              </p>
+            <div className="flex items-center gap-3 mt-1">
+              <div className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                <Sparkles size={10} className="text-emerald-500" />
+                <span className="text-emerald-500 text-[8px] font-black uppercase tracking-widest">Lifetime Member</span>
+              </div>
               <span className="w-1 h-1 bg-zinc-800 rounded-full" />
-              <p className="text-zinc-700 text-[10px] font-bold tracking-[0.3em] uppercase">
-                Active Since: {new Date(user.createdAt).toLocaleDateString()}
+              <p className="text-zinc-500 text-[10px] font-bold tracking-widest uppercase">
+                {user.email.split('@')[0]}
               </p>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-8">
-          <button 
-            onClick={deleteAllHabits}
-            className="text-[9px] font-bold uppercase tracking-widest text-zinc-800 hover:text-red-500 transition-all border-b border-transparent hover:border-red-500 pb-1"
-          >
-            Delete All
-          </button>
-          <button 
-            onClick={handleLogout}
-            className="text-[9px] font-bold uppercase tracking-widest text-zinc-700 hover:text-white transition-all border-b border-transparent hover:border-white pb-1"
-          >
-            Logout
-          </button>
+
+        <Navigation activeSection={activeSection} onSectionChange={setActiveSection} />
+
+        <div className="flex items-center gap-6">
           <GoogleDocsExport habits={habits} />
           <button 
-            onClick={() => setShowAddModal(true)}
-            className="px-8 py-3 white-gradient text-black text-[11px] font-black uppercase tracking-[0.25em] rounded-full shine-glow hover:shine-glow-intense transition-all transform hover:scale-105 active:scale-95"
+            onClick={handleLogout}
+            className="p-3 text-zinc-700 hover:text-white transition-all bg-zinc-950 border border-zinc-900 rounded-full hover:border-white"
+            title="Logout"
           >
-            Add Habit
+            <LogOut size={18} />
           </button>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-16">
-        
-        {/* Habit List */}
-        <div className="lg:col-span-7 space-y-16">
-          <div className="flex items-center justify-between border-b border-zinc-900 pb-6 px-2">
-            <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-600">Current Disciplines</h2>
-            <div className="flex gap-8">
-              {(['weekly', 'monthly', 'yearly'] as ViewType[]).map((view) => (
-                <button
-                  key={view}
-                  onClick={() => setActiveView(view)}
-                  className={`text-[10px] font-bold uppercase tracking-widest transition-all ${activeView === view ? 'text-white border-b-2 border-white pb-1' : 'text-zinc-700 hover:text-zinc-500'}`}
-                >
-                  {view}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-12">
-            {habits.length === 0 ? (
-              <div className="py-24 border border-zinc-900 rounded-[40px] text-center border-dashed">
-                <p className="text-zinc-700 text-[10px] font-bold uppercase tracking-[0.3em]">System idle. Define a discipline to begin tracking growth.</p>
+      <main className="max-w-6xl mx-auto">
+        {activeSection === 'disciplines' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {/* Habit List */}
+            <div className="lg:col-span-7 space-y-16">
+              <div className="flex items-center justify-between border-b border-zinc-900 pb-6 px-2">
+                <div className="flex items-center gap-4">
+                  <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-600">Current Disciplines</h2>
+                  <button 
+                    onClick={() => setShowAddModal(true)}
+                    className="flex items-center gap-2 px-4 py-1.5 bg-white text-black text-[9px] font-black uppercase tracking-widest rounded-full hover:scale-105 transition-all"
+                  >
+                    Add New
+                  </button>
+                </div>
+                <div className="flex gap-8">
+                  {(['weekly', 'monthly', 'yearly'] as ViewType[]).map((view) => (
+                    <button
+                      key={view}
+                      onClick={() => setActiveView(view)}
+                      className={`text-[10px] font-bold uppercase tracking-widest transition-all ${activeView === view ? 'text-white border-b-2 border-white pb-1' : 'text-zinc-700 hover:text-zinc-500'}`}
+                    >
+                      {view}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ) : (
-              habits.map(habit => (
-                <div key={habit.id} className="group flex flex-col gap-10 bg-zinc-900/5 p-4 rounded-[32px] hover:bg-zinc-900/10 transition-colors">
-                  <div className="flex items-baseline justify-between gap-4 px-4">
-                    <div className="min-w-0">
-                      <h3 className="text-2xl font-bold text-white tracking-tight group-hover:drop-shadow-[0_0_10px_rgba(255,255,255,0.15)] transition-all">
-                        {habit.title}
-                      </h3>
-                      <div className="flex gap-6 mt-3">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-950 px-3 py-1.5 rounded-full border border-zinc-800">
-                          Streak: <span className="text-white">{habit.currentStreak}d</span>
-                        </span>
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-950 px-3 py-1.5 rounded-full border border-zinc-800">
-                          Best: <span className="text-white">{habit.longestStreak}d</span>
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex gap-4 opacity-0 group-hover:opacity-100 transition-all">
-                      <button 
-                        onClick={() => resetHabitTicks(habit.id)}
-                        className="text-zinc-800 hover:text-white transition-all text-[9px] uppercase font-bold tracking-widest px-2"
-                      >
-                        Reset
-                      </button>
-                      <button 
-                        onClick={() => deleteIndividualHabit(habit.id)}
-                        className="text-zinc-800 hover:text-red-500 transition-all text-[9px] uppercase font-bold tracking-widest px-2"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
 
-                  {/* Horizontal Tracking Window */}
-                  <div className="flex items-center gap-4 overflow-x-auto scrollbar-hide px-4 pb-2 flex-row-reverse justify-end">
-                    {trackingWindow.map(({ dateStr, dayLabel, dayNum }) => {
-                      const isToday = dateStr === getTodayStr();
-                      const completed = habit.completionLogs.includes(dateStr);
-                      return (
-                        <button
-                          key={dateStr}
-                          onClick={() => toggleCompletion(habit.id, dateStr)}
-                          className="flex flex-col items-center gap-4 group/day shrink-0"
-                        >
-                          <div className="flex flex-col items-center">
-                            <span className={`text-[10px] font-bold uppercase tracking-widest transition-colors ${isToday ? 'text-white' : 'text-zinc-800 group-hover/day:text-zinc-600'}`}>
-                              {dayLabel}
+              <div className="space-y-12">
+                {habits.length === 0 ? (
+                  <div className="py-24 border border-zinc-900 rounded-[40px] text-center border-dashed">
+                    <p className="text-zinc-700 text-[10px] font-bold uppercase tracking-[0.3em]">System idle. Define a discipline to begin tracking growth.</p>
+                  </div>
+                ) : (
+                  habits.map(habit => (
+                    <div key={habit.id} className="group flex flex-col gap-10 bg-zinc-900/5 p-4 rounded-[32px] hover:bg-zinc-900/10 transition-colors border border-transparent hover:border-zinc-900">
+                      <div className="flex items-baseline justify-between gap-4 px-4">
+                        <div className="min-w-0">
+                          <h3 className="text-2xl font-bold text-white tracking-tight group-hover:drop-shadow-[0_0_10px_rgba(255,255,255,0.15)] transition-all">
+                            {habit.title}
+                          </h3>
+                          <div className="flex gap-6 mt-3">
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-950 px-3 py-1.5 rounded-full border border-zinc-800">
+                              Streak: <span className="text-white">{habit.currentStreak}d</span>
+                            </span>
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-950 px-3 py-1.5 rounded-full border border-zinc-800">
+                              Best: <span className="text-white">{habit.longestStreak}d</span>
                             </span>
                           </div>
-                          <div 
-                            className={`w-14 h-14 rounded-[20px] transition-all duration-300 flex items-center justify-center border-2 ${
-                              completed 
-                              ? 'bg-white border-white text-black shine-glow scale-105' 
-                              : isToday 
-                                ? 'bg-transparent border-zinc-700 hover:border-zinc-400' 
-                                : 'bg-transparent border-zinc-900 hover:border-zinc-800'
-                            }`}
+                        </div>
+                        <div className="flex gap-4 opacity-0 group-hover:opacity-100 transition-all">
+                          <button 
+                            onClick={() => resetHabitTicks(habit.id)}
+                            className="text-zinc-800 hover:text-white transition-all text-[9px] uppercase font-bold tracking-widest px-2"
                           >
-                            {completed && (
-                              <svg className="w-6 h-6 text-black animate-glow" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3.5} d="M5 13l4 4L19 7" />
-                              </svg>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+                            Reset
+                          </button>
+                          <button 
+                            onClick={() => deleteIndividualHabit(habit.id)}
+                            className="text-zinc-800 hover:text-red-500 transition-all text-[9px] uppercase font-bold tracking-widest px-2"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
 
-        {/* Analytics Section */}
-        <div className="lg:col-span-5 space-y-24">
-          {/* Insights */}
-          <section className="space-y-8 bg-zinc-950 p-10 rounded-[40px] border border-zinc-900 shadow-2xl relative group">
-             <div className="flex justify-between items-center border-b border-zinc-900 pb-4">
-                <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700">Strategic Insight</h2>
-                <button 
-                  onClick={refreshAnalysis} 
-                  disabled={isAnalyzing}
-                  className="text-[9px] font-bold uppercase tracking-widest text-zinc-800 hover:text-white transition-colors"
-                >
-                  {isAnalyzing ? "Processing..." : "Sync"}
-                </button>
-             </div>
-             <div className="relative">
-                <p className="text-lg font-medium leading-relaxed text-zinc-200 italic tracking-tight">
-                  {isAnalyzing ? "Recalibrating growth vectors..." : `"${coachAnalysis}"`}
-                </p>
-             </div>
-          </section>
+                      {/* Horizontal Tracking Window */}
+                      <div className="flex items-center gap-4 overflow-x-auto scrollbar-hide px-4 pb-2 flex-row-reverse justify-end">
+                        {trackingWindow.map(({ dateStr, dayLabel, dayNum }) => {
+                          const isToday = dateStr === getTodayStr();
+                          const completed = habit.completionLogs.includes(dateStr);
+                          return (
+                            <button
+                              key={dateStr}
+                              onClick={() => toggleCompletion(habit.id, dateStr)}
+                              className="flex flex-col items-center gap-4 group/day shrink-0"
+                            >
+                              <div className="flex flex-col items-center">
+                                <span className={`text-[10px] font-bold uppercase tracking-widest transition-colors ${isToday ? 'text-white' : 'text-zinc-800 group-hover/day:text-zinc-600'}`}>
+                                  {dayLabel}
+                                </span>
+                              </div>
+                              <div 
+                                className={`w-14 h-14 rounded-[20px] transition-all duration-300 flex items-center justify-center border-2 ${
+                                  completed 
+                                  ? 'bg-white border-white text-black shine-glow scale-105' 
+                                  : isToday 
+                                    ? 'bg-transparent border-zinc-700 hover:border-zinc-400' 
+                                    : 'bg-transparent border-zinc-900 hover:border-zinc-800'
+                                }`}
+                              >
+                                {completed && (
+                                  <svg className="w-6 h-6 text-black animate-glow" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3.5} d="M5 13l4 4L19 7" />
+                                  </svg>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
 
-          {/* Performance Matrix - Fixed Alignment */}
-          <section className="space-y-8">
-             <div className="flex items-center border-b border-zinc-900 pb-4 mb-4">
-                <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 px-2">Performance Matrix</h2>
-             </div>
-             <div className="grid grid-cols-3 gap-6">
-               {[
-                 { label: 'Week', value: weekGrowth },
-                 { label: 'Month', value: monthGrowth },
-                 { label: 'Year', value: yearGrowth }
-               ].map((item) => (
-                 <div key={item.label} className="bg-[#0a0a0a] py-6 px-4 rounded-[28px] border border-zinc-900 group hover:border-zinc-600 transition-all flex flex-col items-center justify-center text-center">
-                    <span className="block text-[8px] font-black text-zinc-700 uppercase tracking-[0.3em] mb-2">{item.label}</span>
-                    <span className={`text-xl font-black tracking-tighter transition-all group-hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.3)] ${item.value >= 0 ? 'text-white' : 'text-red-500'}`}>
-                      {item.value > 0 ? '+' : ''}{item.value}%
-                    </span>
+            {/* Analytics Section */}
+            <div className="lg:col-span-5 space-y-24">
+              {/* Insights */}
+              <section className="space-y-8 bg-zinc-950 p-10 rounded-[40px] border border-zinc-900 shadow-2xl relative group">
+                 <div className="flex justify-between items-center border-b border-zinc-900 pb-4">
+                    <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700">Strategic Insight</h2>
+                    <button 
+                      onClick={refreshAnalysis} 
+                      disabled={isAnalyzing}
+                      className="text-[9px] font-bold uppercase tracking-widest text-zinc-800 hover:text-white transition-colors"
+                    >
+                      {isAnalyzing ? "Processing..." : "Sync"}
+                    </button>
                  </div>
-               ))}
-             </div>
-          </section>
+                 <div className="relative">
+                    <p className="text-lg font-medium leading-relaxed text-zinc-200 italic tracking-tight">
+                      {isAnalyzing ? "Recalibrating growth vectors..." : `"${coachAnalysis}"`}
+                    </p>
+                 </div>
+              </section>
 
-          {/* Charts */}
-          <section className="space-y-20">
-            <div className="bg-zinc-950/50 p-8 rounded-[48px] border border-zinc-900">
-              <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 mb-10 px-2">Intensity Flow</h2>
-              <GrowthLineChart habits={habits} />
+              {/* Performance Matrix - Fixed Alignment */}
+              <section className="space-y-8">
+                 <div className="flex items-center border-b border-zinc-900 pb-4 mb-4">
+                    <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 px-2">Performance Matrix</h2>
+                 </div>
+                 <div className="grid grid-cols-3 gap-6">
+                   {[
+                     { label: 'Week', value: weekGrowth },
+                     { label: 'Month', value: monthGrowth },
+                     { label: 'Year', value: yearGrowth }
+                   ].map((item) => (
+                     <div key={item.label} className="bg-[#0a0a0a] py-6 px-4 rounded-[28px] border border-zinc-900 group hover:border-zinc-600 transition-all flex flex-col items-center justify-center text-center">
+                        <span className="block text-[8px] font-black text-zinc-700 uppercase tracking-[0.3em] mb-2">{item.label}</span>
+                        <span className={`text-xl font-black tracking-tighter transition-all group-hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.3)] ${item.value >= 0 ? 'text-white' : 'text-red-500'}`}>
+                          {item.value > 0 ? '+' : ''}{item.value}%
+                        </span>
+                     </div>
+                   ))}
+                 </div>
+              </section>
+
+              <div className="flex justify-center pt-8">
+                <button 
+                  onClick={deleteAllHabits}
+                  className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-widest text-zinc-800 hover:text-red-500 transition-all"
+                >
+                  <Trash2 size={12} />
+                  Purge All Data
+                </button>
+              </div>
             </div>
-            <div className="bg-zinc-950/50 p-8 rounded-[48px] border border-zinc-900">
-              <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 mb-10 px-2">Contribution</h2>
-              <HabitPerformanceBar habits={habits} />
+          </div>
+        )}
+
+        {activeSection === 'goals' && <GoalsPage />}
+        {activeSection === 'templates' && <TemplatesPage onAddHabit={addHabitFromTemplate} />}
+        {activeSection === 'guide' && <GuidePage />}
+        {activeSection === 'analytics' && (
+          <div className="space-y-20 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            <div className="border-b border-zinc-900 pb-6">
+              <h2 className="text-3xl font-black tracking-tighter text-white uppercase">Deep Analytics</h2>
+              <p className="text-zinc-500 text-[10px] font-bold tracking-[0.3em] uppercase mt-1">Growth vector analysis</p>
             </div>
-          </section>
-        </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+              <div className="bg-zinc-950/50 p-10 rounded-[48px] border border-zinc-900">
+                <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 mb-10 px-2">Intensity Flow</h2>
+                <GrowthLineChart habits={habits} />
+              </div>
+              <div className="bg-zinc-950/50 p-10 rounded-[48px] border border-zinc-900">
+                <h2 className="text-[10px] font-bold uppercase tracking-[0.4em] text-zinc-700 mb-10 px-2">Contribution</h2>
+                <HabitPerformanceBar habits={habits} />
+              </div>
+            </div>
+          </div>
+        )}
       </main>
 
       {/* Add Habit Modal */}
